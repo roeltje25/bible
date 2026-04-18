@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bible Verse Redirect</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:wght@400;600&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #faf8f5;
+      --text: #2c2420;
+      --accent: #8b5e3c;
+      --accent-light: #c49a6c;
+      --muted: #7a7067;
+      --card-bg: #ffffff;
+      --border: #e8e0d8;
+      --shadow: 0 2px 20px rgba(44, 36, 32, 0.06);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    .container {
+      max-width: 480px;
+      width: 100%;
+    }
+
+    h1 {
+      font-family: 'Crimson Pro', serif;
+      font-size: 1.75rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 0.25rem;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 2rem;
+    }
+
+    /* Loading / redirect state */
+    #redirect-message {
+      display: none;
+      text-align: center;
+      padding: 3rem 1rem;
+    }
+
+    #redirect-message .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto 1.2rem;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #redirect-message p {
+      font-family: 'Crimson Pro', serif;
+      font-size: 1.15rem;
+      color: var(--text);
+    }
+
+    #redirect-message .detected-lang {
+      color: var(--muted);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.85rem;
+      margin-top: 0.5rem;
+    }
+
+    /* Fallback: manual links */
+    #fallback {
+      display: none;
+    }
+
+    #fallback .ref-title {
+      font-family: 'Crimson Pro', serif;
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin-bottom: 1.25rem;
+      color: var(--text);
+    }
+
+    .lang-links {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .lang-links a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.85rem 1.1rem;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      text-decoration: none;
+      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 500;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      box-shadow: var(--shadow);
+    }
+
+    .lang-links a:hover {
+      border-color: var(--accent-light);
+      box-shadow: 0 2px 24px rgba(139, 94, 60, 0.1);
+    }
+
+    .lang-links .version-tag {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .lang-links .arrow {
+      color: var(--accent-light);
+      font-size: 1.1rem;
+    }
+
+    /* Error state */
+    #error-message {
+      display: none;
+      text-align: center;
+      padding: 2rem 1rem;
+    }
+
+    #error-message p {
+      color: var(--muted);
+      margin-bottom: 1rem;
+    }
+
+    #error-message code {
+      display: block;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.85rem;
+      color: var(--accent);
+      word-break: break-all;
+      margin-top: 0.5rem;
+    }
+
+    .footer {
+      margin-top: 2.5rem;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- Shown while redirecting -->
+  <div id="redirect-message">
+    <div class="spinner"></div>
+    <p id="redirect-text">Opening Bible passage…</p>
+    <p class="detected-lang" id="detected-lang"></p>
+  </div>
+
+  <!-- Shown if no ref param or as fallback -->
+  <div id="fallback">
+    <h1>Bible Verse Redirect</h1>
+    <p class="subtitle">Choose a translation to read this passage:</p>
+    <p class="ref-title" id="ref-display"></p>
+    <ul class="lang-links" id="link-list"></ul>
+  </div>
+
+  <!-- Shown if no ref given at all -->
+  <div id="error-message">
+    <h1>Bible Verse Redirect</h1>
+    <p>Add a Bible reference to the URL to get started.</p>
+    <p style="font-size:0.9rem;">Example:</p>
+    <code id="example-url"></code>
+  </div>
+
+  <div class="footer" id="footer"></div>
+</div>
+
+<script>
+(function () {
+  // ── Configuration ──────────────────────────────────────────────
+  // Bible.com version IDs
+  const VERSIONS = {
+    fa:  { id: 118,  abbr: 'NMV',    label: 'فارسی / Farsi',       site: 'bible.com' },
+    prs: { id: 118,  abbr: 'NMV',    label: 'دری / Dari',           site: 'bible.com' },
+    en:  { id: 111,  abbr: 'NIV',    label: 'English',              site: 'bible.com' },
+    fr:  { id: 21,   abbr: 'BDS',    label: 'Français',             site: 'bible.com' },
+    tr:  { id: 170,  abbr: 'TCL02',  label: 'Türkçe',               site: 'bible.com' },
+    ar:  { id: 67,   abbr: 'GNA2025', label: 'العربية / Arabic',       site: 'bible.com' },
+    nl:  { id: null,  abbr: 'NBV21',  label: 'Nederlands',           site: 'debijbel.nl' },
+  };
+
+  const DEFAULT_LANG = 'en';
+
+  // ── Book name mapping ─────────────────────────────────────────
+  // debijbel.nl uses the same 3-letter codes as bible.com (GEN, EXO, etc.)
+  // so we only need to handle the reference format.
+
+  // ── Helpers ────────────────────────────────────────────────────
+  function getParams() {
+    const params = new URLSearchParams(window.location.search);
+    // Support ?ref=JHN.3.16 or ?ref=JHN.3.16-18
+    return {
+      ref: params.get('ref') || params.get('r'),
+      lang: params.get('lang') || params.get('l'),
+    };
+  }
+
+  function detectLanguage() {
+    const langs = navigator.languages || [navigator.language || navigator.userLanguage || ''];
+    for (const lang of langs) {
+      const code = lang.toLowerCase();
+      // Check exact match first (e.g. 'fa', 'prs')
+      if (VERSIONS[code]) return code;
+      // Check 2-letter prefix
+      const prefix = code.split('-')[0];
+      if (VERSIONS[prefix]) return prefix;
+      // Special: Dari is sometimes tagged as 'fa-AF'
+      if (prefix === 'fa' && code.includes('af')) return 'prs';
+    }
+    return DEFAULT_LANG;
+  }
+
+  function buildUrl(langCode, ref) {
+    const v = VERSIONS[langCode] || VERSIONS[DEFAULT_LANG];
+    if (v.site === 'debijbel.nl') {
+      // Format: https://www.debijbel.nl/bijbel/NBV21/JHN.3
+      // debijbel.nl uses book.chapter format (no verse-level linking for direct URL)
+      // but let's try full ref — it may work or fall back to chapter
+      return `https://www.debijbel.nl/bijbel/${v.abbr}/${ref}`;
+    } else {
+      // bible.com format: https://bible.com/bible/{id}/{ref}.{abbr}
+      return `https://www.bible.com/bible/${v.id}/${ref}.${v.abbr}`;
+    }
+  }
+
+  function formatRef(ref) {
+    // Turn "JHN.3.16" into "John 3:16" for display
+    const bookNames = {
+      GEN:'Genesis',EXO:'Exodus',LEV:'Leviticus',NUM:'Numbers',DEU:'Deuteronomy',
+      JOS:'Joshua',JDG:'Judges',RUT:'Ruth','1SA':'1 Samuel','2SA':'2 Samuel',
+      '1KI':'1 Kings','2KI':'2 Kings','1CH':'1 Chronicles','2CH':'2 Chronicles',
+      EZR:'Ezra',NEH:'Nehemiah',EST:'Esther',JOB:'Job',PSA:'Psalms',PRO:'Proverbs',
+      ECC:'Ecclesiastes',SNG:'Song of Solomon',ISA:'Isaiah',JER:'Jeremiah',
+      LAM:'Lamentations',EZK:'Ezekiel',DAN:'Daniel',HOS:'Hosea',JOL:'Joel',
+      AMO:'Amos',OBA:'Obadiah',JON:'Jonah',MIC:'Micah',NAM:'Nahum',HAB:'Habakkuk',
+      ZEP:'Zephaniah',HAG:'Haggai',ZEC:'Zechariah',MAL:'Malachi',
+      MAT:'Matthew',MRK:'Mark',LUK:'Luke',JHN:'John',ACT:'Acts',ROM:'Romans',
+      '1CO':'1 Corinthians','2CO':'2 Corinthians',GAL:'Galatians',EPH:'Ephesians',
+      PHP:'Philippians',COL:'Colossians','1TH':'1 Thessalonians','2TH':'2 Thessalonians',
+      '1TI':'1 Timothy','2TI':'2 Timothy',TIT:'Titus',PHM:'Philemon',HEB:'Hebrews',
+      JAS:'James','1PE':'1 Peter','2PE':'2 Peter','1JN':'1 John','2JN':'2 John',
+      '3JN':'3 John',JUD:'Jude',REV:'Revelation'
+    };
+    const parts = ref.split('.');
+    const book = bookNames[parts[0]] || parts[0];
+    if (parts.length === 1) return book;
+    if (parts.length === 2) return `${book} ${parts[1]}`;
+    return `${book} ${parts[1]}:${parts.slice(2).join('-')}`;
+  }
+
+  // ── Main ───────────────────────────────────────────────────────
+  const { ref, lang: forcedLang } = getParams();
+  const exampleUrl = document.getElementById('example-url');
+  const baseUrl = window.location.origin + window.location.pathname;
+
+  if (!ref) {
+    // No reference provided — show usage instructions
+    document.getElementById('error-message').style.display = 'block';
+    exampleUrl.textContent = `${baseUrl}?ref=JHN.3.16`;
+    document.getElementById('footer').textContent = '';
+    return;
+  }
+
+  const detectedLang = forcedLang || detectLanguage();
+  const targetUrl = buildUrl(detectedLang, ref);
+
+  // Show redirect spinner
+  const redirectMsg = document.getElementById('redirect-message');
+  const redirectText = document.getElementById('redirect-text');
+  const detectedLangEl = document.getElementById('detected-lang');
+  const versionInfo = VERSIONS[detectedLang] || VERSIONS[DEFAULT_LANG];
+
+  redirectMsg.style.display = 'block';
+  redirectText.textContent = `Opening ${formatRef(ref)}…`;
+  detectedLangEl.textContent = `${versionInfo.label} · ${versionInfo.abbr}`;
+
+  // Redirect after a brief moment
+  setTimeout(function () {
+    window.location.href = targetUrl;
+  }, 600);
+
+  // After 3 seconds, if still on page, show fallback links
+  setTimeout(function () {
+    redirectMsg.style.display = 'none';
+    const fallback = document.getElementById('fallback');
+    fallback.style.display = 'block';
+
+    document.getElementById('ref-display').textContent = formatRef(ref);
+
+    const list = document.getElementById('link-list');
+    for (const [code, v] of Object.entries(VERSIONS)) {
+      if (code === 'prs') continue; // skip duplicate — covered by 'fa'
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = buildUrl(code, ref);
+      a.innerHTML = `
+        <span>${v.label} <span class="version-tag">${v.abbr}</span></span>
+        <span class="arrow">→</span>
+      `;
+      li.appendChild(a);
+      list.appendChild(li);
+    }
+
+    document.getElementById('footer').textContent =
+      'If the redirect didn\'t work, choose a translation above.';
+  }, 3000);
+})();
+</script>
+
+</body>
+</html>
